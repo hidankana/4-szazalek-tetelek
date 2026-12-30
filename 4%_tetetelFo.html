@@ -879,6 +879,8 @@ dialog::backdrop{background:rgba(6,12,10,.7);-webkit-backdrop-filter:blur(6px);b
 .mm-answer dl>div:last-child{margin-bottom:0!important}
 </style><style id="bk-css">.set-backup{margin:10px 0 4px}.bk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .bk-btn{font:inherit;font-size:.88rem;padding:8px 12px;border-radius:10px;border:1px solid var(--line,#ccc);background:var(--surface-2,#f4f4f4);color:inherit;cursor:pointer}
+.bk-card .bk-row{margin-top:12px}.bk-card .bk-btn{padding:11px 16px;font-weight:650}.bk-state{margin:0}.bk-state.due{color:var(--warn);font-weight:650}
+#settings-button{position:relative}#settings-button.bk-due:after{content:"";position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--warn);border:2px solid var(--surface)}
 .bk-btn:hover{border-color:var(--accent)}.bk-msg{font-size:.8rem;margin:6px 0 0;opacity:.8;min-height:1em}</style><style id="study-reading-style">
 .study-jump {
   display: flex;
@@ -911,7 +913,9 @@ dialog::backdrop{background:rgba(6,12,10,.7);-webkit-backdrop-filter:blur(6px);b
 .study-anatomy[open] > summary::before { content: '▾'; }
 .muscle-card-title { margin: 0; padding: 15px 18px 0 22px; }
 .study-panels .training-advice { margin-top: 16px; }
-.study-image-caption { color: var(--muted); font-size: calc(13px * var(--fs)); }
+.study-image-caption { order: 2; color: var(--muted); font-size: calc(13px * var(--fs)); line-height: 1.55; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+.study-image-caption > p { margin: 0; }
+.study-image-caption > p + p { margin-top: 8px; }
 .study-image-caption:empty { display: none; }
 .metzing-steps {
   background: var(--surface);
@@ -931,6 +935,14 @@ article.topic .muscle-controls[hidden],
 article.topic h2[hidden],
 .outline .study-jump { display: none !important; }
 .outline .study-panels { display: block !important; }
+/* Egyhasábos nézet: cím, gyakorlatkép, majd a mindig látható hivatalos tételszöveg. */
+@media screen and (max-width: 1180px) {
+  article.topic > .topic-header { grid-template-areas: "eyebrow" "title" "media" "question" "actions"; }
+  article.topic > .topic-header > .topic-heading { display: contents; }
+  article.topic .topic-heading > .eyebrow { grid-area: eyebrow; margin: 0; }
+  article.topic .topic-heading > h1 { grid-area: title; }
+  article.topic .topic-heading > .official-question { grid-area: question; margin-top: 0; }
+}
 .outline .study-section:not([data-study-section="warmup"]):not([data-study-section="stretch"]) {
   display: none;
 }
@@ -3620,7 +3632,7 @@ function onStatus(n,st){
     else if(S.rev[n]&&S.rev[n].due<=t){const b=Math.min((S.rev[n].box||1)+1,INT.length-1);S.rev[n]={box:b,due:addDays(t,INT[b])};logToday();}
   }else if(st==='learning'){S.rev[n]={box:0,due:t};}
   else if(st==='new'){delete S.rev[n];}
-  lastState[n]=st;save();updateChip();if(!$('dash').hidden)renderDash();
+  lastState[n]=st;save();updateChip();paintBackup();if(!$('dash').hidden)renderDash();
 }
 articles.forEach(a=>{
   a.querySelectorAll('[data-status]').forEach(b=>b.addEventListener('click',()=>onStatus(Number(a.dataset.number),b.dataset.status)));
@@ -3668,7 +3680,7 @@ panel.innerHTML=`
 <label class="set-check"><input type="checkbox" id="set-focus"> Fókusz mód (oldalsáv nélkül) <kbd>F</kbd></label>
 <div class="set-row two"><label for="set-goal">Napi cél (tétel)</label><input id="set-goal" type="number" min="1" max="30"></div>
 <div class="set-row two"><label for="set-exam">Vizsgahúzás ideje</label><select id="set-exam"><option value="5">5 perc</option><option value="10">10 perc</option><option value="15">15 perc</option></select></div>
-<div class="set-backup"><span class="lbl">Mentés és visszaállítás</span><div class="bk-row"><button type="button" id="bk-export" class="bk-btn">⬇ Mentés fájlba</button><button type="button" id="bk-import" class="bk-btn">⬆ Visszaállítás</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div><p class="bk-msg" id="bk-msg" role="status"></p></div>
+<div class="set-backup"><span class="lbl">Mentés és visszaállítás</span><div class="bk-row"><button type="button" id="bk-export" class="bk-btn">⬇ Mentés fájlba</button><button type="button" id="bk-import" class="bk-btn">⬆ Visszaállítás</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div><p class="bk-msg bk-state"></p><p class="bk-msg" id="bk-msg" role="status"></p></div>
 <p class="set-note">A haladásod, beállításaid és jegyzeteid csak ebben a böngészőben tárolódnak. Készíts időnként mentést, és így át is viheted másik eszközre.</p>`;
 document.querySelector('.app-header').append(panel);
 const sw=panel.querySelector('.swatches');
@@ -3687,40 +3699,72 @@ $('set-focus').addEventListener('change',e=>{S.focus=e.target.checked;save();app
 $('set-goal').addEventListener('change',e=>{S.goal=Math.max(1,Math.min(30,Number(e.target.value)||5));save();updateChip();paintSettings();if(!$('dash').hidden)renderDash();});
 $('set-exam').addEventListener('change',e=>{S.examMin=Number(e.target.value);save();});
 /* ---- Mentés / visszaállítás ---- */
-(()=>{
-  const msg=t=>{$('bk-msg').textContent=t;};
-  $('bk-export').addEventListener('click',()=>{
-    const data={};
-    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('academy67-'))data[k]=localStorage.getItem(k);}}catch(_){msg('A böngésző nem engedi a tárolt adatok olvasását.');return;}
-    const out={app:'67-tetel',version:1,exported:new Date().toISOString(),data};
-    const blob=new Blob([JSON.stringify(out)],{type:'application/json'});
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-    const d=new Date();a.download='67-tetel-mentes-'+d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'.json';
-    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-    msg('Mentés letöltve ('+Object.keys(data).length+' adatcsoport).');
-  });
-  $('bk-import').addEventListener('click',()=>$('bk-file').click());
-  $('bk-file').addEventListener('change',e=>{
-    const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-    const r=new FileReader();
-    r.onerror=()=>msg('A fájl nem olvasható.');
-    r.onload=()=>{
-      let o;try{o=JSON.parse(r.result);}catch(_){msg('Ez nem érvényes mentésfájl.');return;}
-      if(!o||o.app!=='67-tetel'||!o.data||typeof o.data!=='object'){msg('Ez nem ennek az appnak a mentésfájlja.');return;}
-      const keys=Object.keys(o.data).filter(k=>k.startsWith('academy67-')&&typeof o.data[k]==='string');
-      if(!keys.length){msg('A fájl nem tartalmaz adatot.');return;}
-      for(const k of keys){try{JSON.parse(o.data[k]);}catch(_){if(k!=='academy67-theme'&&k!=='academy67-tab-v1'){msg('A mentésfájl sérült ('+k+').');return;}}}
-      if(!confirm('A visszaállítás felülírja a mostani haladásodat, jegyzeteidet és beállításaidat ezen az eszközön. Folytatod?'))return;
-      try{keys.forEach(k=>localStorage.setItem(k,o.data[k]));}catch(_){msg('Nem sikerült a mentés beírása (megtelt a tár?).');return;}
-      msg('Visszaállítva, újratöltés…');setTimeout(()=>location.reload(),500);
-    };
-    r.readAsText(f);
-  });
-})();
+const BACKUP_DAYS=14;
+function backupState(){
+  const any=Object.keys(S.rev).length||S.bm.length||Object.keys(S.log).length||Object.values(S.notes||{}).some(Boolean)||[...links.keys()].some(n=>state(n)!=='new');
+  const at=S.lastBackup?new Date(S.lastBackup):null;
+  if(!at||isNaN(at))return {due:!!any,text:any?'Még nem készült mentés erről a haladásról.':'Még nincs mit menteni. Jelölj meg egy tételt, és utána készíts mentést.'};
+  const days=Math.max(0,Math.round((new Date(today()+'T12:00')-new Date(dstr(at)+'T12:00'))/864e5));
+  return {due:!!any&&days>=BACKUP_DAYS,text:'Utolsó mentés: '+(days===0?'ma':days===1?'tegnap':days+' napja')+'.'};
+}
+function paintBackup(){
+  const b=backupState();
+  document.querySelectorAll('.bk-state').forEach(e=>{e.textContent=b.text;e.classList.toggle('due',b.due);});
+  setBtn.classList.toggle('bk-due',b.due);
+  setBtn.title=b.due?'Beállítások – érdemes mentést készíteni':'Beállítások';
+}
+const bkMsg=t=>{document.querySelectorAll('.bk-msg[role="status"]').forEach(e=>{e.textContent=t;});};
+async function exportBackup(){
+  const data={};
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('academy67-'))data[k]=localStorage.getItem(k);}}catch(_){bkMsg('A böngésző nem engedi a tárolt adatok olvasását.');return;}
+  const now=new Date(),name='67-tetel-mentes-'+dstr(now)+'.json';
+  const json=JSON.stringify({app:'67-tetel',version:1,exported:now.toISOString(),data});
+  const done=t=>{S.lastBackup=now.toISOString();save();paintBackup();bkMsg(t);};
+  /* Telefonon a megosztólap: a kezdőképernyőre telepített app nem mindig tud letölteni. */
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&typeof File==='function'){
+    const file=new File([json],name,{type:'application/json'});
+    if(navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:name});done('A mentésfájl elkészült: '+name);return;}
+      catch(e){if(e&&e.name==='AbortError'){bkMsg('A mentés megszakadt, nem készült fájl.');return;}}
+    }
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));a.download=name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+  done('A mentésfájl a letöltések közé került: '+name);
+}
+function restoreBackup(text){
+  let o;try{o=JSON.parse(text);}catch(_){bkMsg('Ez nem érvényes mentésfájl.');return;}
+  if(!o||o.app!=='67-tetel'||!o.data||typeof o.data!=='object'){bkMsg('Ez nem ennek az appnak a mentésfájlja.');return;}
+  const keys=Object.keys(o.data).filter(k=>k.startsWith('academy67-')&&typeof o.data[k]==='string');
+  if(!keys.length){bkMsg('A fájl nem tartalmaz adatot.');return;}
+  const parsed={};
+  for(const k of keys){try{parsed[k]=JSON.parse(o.data[k]);}catch(_){if(k!=='academy67-theme'&&k!=='academy67-tab-v1'){bkMsg('A mentésfájl sérült ('+k+').');return;}}}
+  const next={};for(const k of keys)next[k]=o.data[k];
+  const at=new Date(o.exported),when=isNaN(at)?'ismeretlen időpont':at.toLocaleString('hu-HU',{dateStyle:'long',timeStyle:'short'});
+  const extra=parsed[KEY];
+  if(extra&&typeof extra==='object'&&!isNaN(at)){extra.lastBackup=at.toISOString();next[KEY]=JSON.stringify(extra);}
+  const count=(vals,v)=>vals.filter(x=>x===v).length;
+  const inFile=Object.values((parsed['academy67-modern-study-v2']||{}).statuses||{}),here=[...links.keys()].map(state);
+  const sum=v=>count(v,'known')+' tételt már tudsz, '+count(v,'learning')+' tételt még tanulsz';
+  if(!confirm('A mentés ideje: '+when+'\nA mentésben: '+sum(inFile)+'.\nEzen az eszközön most: '+sum(here)+'.\n\nA visszaállítás felülírja az itteni haladást, jegyzeteket és beállításokat. Folytatod?')){bkMsg('Nem történt visszaállítás.');return;}
+  const before={};
+  try{keys.forEach(k=>{before[k]=localStorage.getItem(k);});keys.forEach(k=>localStorage.setItem(k,next[k]));}
+  catch(_){
+    try{for(const k in before){if(before[k]===null)localStorage.removeItem(k);else localStorage.setItem(k,before[k]);}}catch(_e){}
+    bkMsg('Nem sikerült a visszaállítás, a korábbi haladásod maradt meg.');return;
+  }
+  bkMsg('Visszaállítva, újratöltés…');setTimeout(()=>location.reload(),500);
+}
+$('bk-export').addEventListener('click',exportBackup);
+$('bk-import').addEventListener('click',()=>$('bk-file').click());
+$('bk-file').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+  const r=new FileReader();r.onerror=()=>bkMsg('A fájl nem olvasható.');r.onload=()=>restoreBackup(r.result);r.readAsText(f);
+});
 function toggleSettings(open){
   panel.hidden=!(open===undefined?panel.hidden:open);
   setBtn.setAttribute('aria-expanded',String(!panel.hidden));
-  if(!panel.hidden)paintSettings();
+  if(!panel.hidden){paintSettings();paintBackup();}
 }
 setBtn.addEventListener('click',e=>{e.stopPropagation();toggleSettings();});
 document.addEventListener('click',e=>{if(!panel.hidden&&!panel.contains(e.target)&&e.target!==setBtn)toggleSettings(false);});
@@ -4276,6 +4320,8 @@ function renderDash(){
      <button type="button" class="primary" id="exam-start">Húzás · ${S.examMin} perc</button></div>
    <div class="act-card"><h3>Izomkvíz</h3><p>10 kérdés az izmok eredéséről, tapadásáról és funkciójáról.</p><button type="button" class="primary" id="quiz-start">Kvíz indítása</button></div>
   </div><div id="quiz-box" hidden></div></section>
+  <section class="dash-sec"><h2>Haladásod mentése</h2><div class="act-card bk-card"><p>A jelöléseid csak ebben a böngészőben vannak meg. A mentésfájllal visszahozhatod őket, vagy átviheted másik eszközre.</p><p class="bk-state"></p>
+   <div class="bk-row"><button type="button" class="bk-btn" id="dash-export">⬇ Mentés fájlba</button><button type="button" class="bk-btn" id="dash-import">⬆ Visszaállítás</button></div><p class="bk-msg" role="status"></p></div></section>
   ${mapSection()}
   <section class="dash-sec"><h2>Izomcsoportok</h2><div class="grp-grid">${GROUPS.map(g=>{const ns=all.filter(n=>groupOf(n)===g);const k=ns.filter(n=>state(n)==='known').length,l=ns.filter(n=>state(n)==='learning').length;return `<button type="button" class="grp-card" data-grp="${esc(g)}"><span class="donut sm">${donut(k,l,ns.length,54,g+': '+k+'/'+ns.length)}</span><span><b>${g}</b><small>${k}/${ns.length} tudom</small></span></button>`;}).join('')}</div></section>
   <section class="dash-sec"><h2>Izomkereső</h2><div class="search-box big"><span aria-hidden="true">⌕</span><input id="muscle-q" type="search" placeholder="Izom neve (pl. háromfejű, pectoralis…)" autocomplete="off" aria-label="Izom keresése"></div><div id="muscle-res" class="muscle-res"></div></section>
@@ -4295,6 +4341,7 @@ function bindDash(){
   renderMap();
   $('exam-start').addEventListener('click',startExam);
   $('quiz-start').addEventListener('click',startQuiz);
+  $('dash-export').addEventListener('click',exportBackup);$('dash-import').addEventListener('click',()=>$('bk-file').click());paintBackup();
   const q=$('muscle-q'),res=$('muscle-res');
   const run=()=>{
     const v=norm(q.value.trim());if(!v){res.innerHTML='';return;}
@@ -4479,7 +4526,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ======== Indítás ======== */
-applyPrefs();ensureReviews();paintBm();applyFilter();updateChip();
+applyPrefs();ensureReviews();paintBm();applyFilter();updateChip();paintBackup();
 buildOutlines();
 setTimeout(()=>{try{highlightKeywords();}catch(e){console.error(e);}},0);
 })();
