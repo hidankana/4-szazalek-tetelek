@@ -912,6 +912,68 @@ dialog::backdrop{background:rgba(6,12,10,.7);-webkit-backdrop-filter:blur(6px);b
 .study-anatomy > summary::before { content: '▸'; margin-right: 8px; }
 .study-anatomy[open] > summary::before { content: '▾'; }
 .muscle-card-title { margin: 0; padding: 15px 18px 0 22px; }
+.role-variants { container-type: inline-size; margin: 4px 0 22px; }
+.role-variants > h3 { font-size: calc(19px * var(--fs)); letter-spacing: -.01em; margin: 0 0 6px; }
+.role-variants > .role-method-short { font-size: calc(14px * var(--fs)); max-width: 68ch; margin: 0 0 18px; }
+.role-variants .role-variant {
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  margin: 0 0 14px;
+  overflow: hidden;
+  padding: 0;
+}
+.role-variants .role-variant:last-child { border-bottom: 1px solid var(--line-2); margin-bottom: 0; }
+.role-variant > h4 { overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  font-size: calc(18px * var(--fs));
+  letter-spacing: -.01em;
+  line-height: 1.35;
+  margin: 0;
+  padding: 15px 20px;
+}
+.role-movers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.role-block { --rc: var(--c-primary); min-width: 0; padding: 16px 20px 18px; }
+.role-block.is-secondary { --rc: var(--c-secondary); border-left: 1px solid var(--line); }
+.role-block.is-stabilizer { --rc: var(--c-stab); background: var(--surface-2); border-top: 1px solid var(--line); }
+.role-block > h5 {
+  align-items: center;
+  color: var(--rc);
+  display: flex;
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
+  gap: 8px;
+  margin: 0 0 9px;
+}
+.role-block > h5::before { border: 2px solid var(--rc); border-radius: 50%; content: ''; flex: none; height: 11px; width: 11px; }
+.role-block.is-primary > h5::before { background: var(--rc); }
+.role-block.is-secondary > h5::before { background: linear-gradient(90deg, var(--rc) 50%, transparent 50%); }
+.role-block ul { list-style: none; margin: 0; padding: 0; }
+.role-block li { color: var(--ink); line-height: 1.4; margin: 0; overflow-wrap: break-word; }
+.role-block li::first-letter { text-transform: uppercase; }
+.role-block li + li { margin-top: 5px; }
+.role-block.is-primary li { font-size: calc(18px * var(--fs)); font-weight: 700; letter-spacing: -.01em; }
+.role-block.is-secondary li { font-size: calc(16px * var(--fs)); font-weight: 500; line-height: 1.55; }
+.role-block.is-stabilizer ul { column-gap: 24px; columns: 190px; }
+.role-block.is-stabilizer li { break-inside: avoid; color: var(--ink-2); font-size: calc(14.5px * var(--fs)); margin: 0; padding: 3px 0; }
+.role-block .role-none { color: var(--muted); font-size: calc(15px * var(--fs)); line-height: 1.55; margin: 0; }
+.role-variant > .variant-note {
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: calc(15px * var(--fs));
+  line-height: 1.6;
+  margin: 0;
+  padding: 14px 20px 16px;
+}
+@container (max-width: 460px) {
+  .role-variant > h4 { font-size: calc(17px * var(--fs)); padding: 13px 16px; }
+  .role-movers { grid-template-columns: minmax(0, 1fr); }
+  .role-block { padding: 14px 16px 15px; }
+  .role-block.is-secondary { border-left: 0; border-top: 1px solid var(--line); }
+  .role-block.is-stabilizer ul { column-gap: 16px; columns: 2; }
+  .role-block.is-stabilizer li { font-size: calc(14px * var(--fs)); line-height: 1.35; padding: 4px 0; }
+  .role-variant > .variant-note { padding: 13px 16px 15px; }
+}
 .study-panels .training-advice { margin-top: 16px; }
 .study-image-caption { order: 2; color: var(--muted); font-size: calc(13px * var(--fs)); line-height: 1.55; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
 .study-image-caption > p { margin: 0; }
@@ -3359,6 +3421,51 @@ function makeFactCard(detail) {
   detail.replaceWith(card);
 }
 
+/* Izomszerepek: a felsorolásokból gyakorlatonként áttekinthető kártya. A szöveg forrása változatlan. */
+function makeRoleBlock(kind, title, source) {
+  const block = document.createElement('div');
+  block.className = 'role-block is-' + kind;
+  const label = document.createElement('h5');
+  label.textContent = title;
+  const text = [...source.childNodes].filter(node => node.nodeName !== 'STRONG').map(node => node.textContent).join('').trim();
+  block.append(label);
+  if (/nincs\.?$/.test(text)) {
+    const none = document.createElement('p');
+    none.className = 'role-none';
+    none.textContent = text;
+    block.append(none);
+    return block;
+  }
+  const list = document.createElement('ul');
+  for (const name of text.replace(/\.$/, '').split(/,\s*/)) {
+    const item = document.createElement('li');
+    item.textContent = name;
+    list.append(item, ' ');
+  }
+  block.append(list);
+  return block;
+}
+
+function layoutRoleVariant(variant) {
+  const [primary, secondary] = variant.querySelectorAll(':scope > p:not(.variant-note)');
+  const stabilizers = variant.querySelector(':scope > .variant-stabilizers');
+  const movers = document.createElement('div');
+  movers.className = 'role-movers';
+  if (primary) {
+    primary.before(movers);
+    const block = makeRoleBlock('primary', 'Fő mozgató', primary);
+    if (block.querySelectorAll('li').length > 1) block.firstChild.textContent = 'Fő mozgatók';
+    movers.append(block);
+    primary.remove();
+  }
+  if (secondary) {
+    movers.append(makeRoleBlock('secondary', 'Segédizmok', secondary));
+    secondary.remove();
+  }
+  const names = stabilizers?.querySelector('p');
+  if (names) stabilizers.replaceWith(makeRoleBlock('stabilizer', 'Stabilizálók', names));
+}
+
 function simplifyAnatomy(anatomy) {
   const roles = anatomy.querySelector('.role-variants');
   const fullRoles = anatomy.querySelector('.full-role-details');
@@ -3366,13 +3473,7 @@ function simplifyAnatomy(anatomy) {
   fullRoles.remove();
   anatomy.querySelector('.basic-role-summary')?.remove();
   anatomy.querySelector('.muscle-controls').hidden = true;
-  for (const detail of anatomy.querySelectorAll('.variant-stabilizers')) {
-    const label = document.createElement('strong');
-    label.textContent = 'Stabilizálók: ';
-    const description = detail.querySelector('p') || document.createElement('p');
-    description.prepend(label);
-    detail.replaceWith(description);
-  }
+  anatomy.querySelectorAll('.role-variant').forEach(layoutRoleVariant);
 
   const facts = document.createElement('details');
   facts.className = 'study-anatomy';
